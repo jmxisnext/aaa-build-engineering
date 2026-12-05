@@ -100,6 +100,18 @@ class PathsWithSpaces(unittest.TestCase):
         rc, _ = run_main(out)
         self.assertEqual(rc, 0)
 
+    def test_unparseable_file_line_fails_closed(self):
+        # Real sys.exit (only stderr is patched): the rejection must actually exit 1.
+        out = describe_output([]) + "... //engine/Code/Renderer.cpp (no revision)\n"
+        err = io.StringIO()
+        with mock.patch.object(ret, "p4", lambda *a: out), \
+             mock.patch.object(ret.sys, "stderr", err):
+            with self.assertRaises(SystemExit) as cm:
+                ret.fetch_change("77")
+        self.assertEqual(cm.exception.code, 1)
+        self.assertIn("could not parse file line", err.getvalue())
+        self.assertIn("//engine/Code/Renderer.cpp (no revision)", err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

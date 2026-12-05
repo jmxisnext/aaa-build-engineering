@@ -185,11 +185,13 @@ class PathsWithSpaces(unittest.TestCase):
 
     def test_unparseable_file_line_fails_closed(self):
         out = describe_output([]) + "... //game/main/Bin/Foo.obj (no revision)\n"
+        err = io.StringIO()
         with mock.patch.object(vs, "p4", lambda *a: out), \
-             mock.patch.object(vs.sys, "stderr", io.StringIO()):
+             mock.patch.object(vs.sys, "stderr", err):
             with self.assertRaises(SystemExit) as cm:
                 vs.fetch_change("4242")
         self.assertEqual(cm.exception.code, 1)
+        self.assertIn("could not parse file line", err.getvalue())
 
 
 if __name__ == "__main__":
