@@ -96,5 +96,67 @@ class TestCache(unittest.TestCase):
             self.assertIsNone(c.would_hit("nope"))             # unknown key -> miss
 
 
+class TestCacheIntegrity(unittest.TestCase):
+    """Regression: a truncated blob under a valid hash name used to be reused forever --
+    reported as a HIT, and not even --force repaired it (the dedupe skipped the write)."""
+
+    def _cook(self, d, payload=b"cooked-bytes-0123456789", load_index=True):
+        c = cache.Cache(d, load_index=load_index)
+        fn = Counter(payload)
+        r = c.cook_or_reuse("key1", "tex", fn)
+        c.save()
+        return c, fn, r
+
+    def _read(self, path):
+        with open(path, "rb") as f:
+            return f.read()
+
+    def test_truncated_blob_is_a_miss_and_gets_repaired(self):
+        with tempfile.TemporaryDirectory() as d:
+            _, _, first = self._cook(d)
+            blob = os.path.join(d, first.output_hash + ".tex")
+            with open(blob, "wb") as f:
+                f.write(b"cooked")  # interrupted write / truncation
+
+            c2, fn2, second = self._cook(d)
+            self.assertFalse(second.hit)
+            self.assertEqual(fn2.calls, 1)
+            self.assertEqual(self._read(blob), b"cooked-bytes-0123456789")
+
+    def test_would_hit_rejects_truncated_blob(self):
+        with tempfile.TemporaryDirectory() as d:
+            _, _, first = self._cook(d)
+            with open(os.path.join(d, first.output_hash + ".tex"), "wb") as f:
+                f.write(b"")
+            self.assertIsNone(cache.Cache(d).would_hit("key1"))
+
+    def test_force_repairs_same_size_corruption(self):
+        with tempfile.TemporaryDirectory() as d:
+            payload = b"cooked-bytes-0123456789"
+            _, _, first = self._cook(d, payload)
+            blob = os.path.join(d, first.output_hash + ".tex")
+            with open(blob, "wb") as f:
+                f.write(b"X" * len(payload))  # bit rot: right size, wrong bytes
+
+            self._cook(d, payload, load_index=False)  # --force
+            self.assertEqual(self._read(blob), payload)
+
+    def test_failed_write_leaves_no_partial_blob(self):
+        with tempfile.TemporaryDirectory() as d:
+            c = cache.Cache(d)
+            real_replace = os.replace
+
+            def boom(src, dst):
+                raise OSError("disk full")
+
+            os.replace = boom
+            try:
+                with self.assertRaises(OSError):
+                    c.cook_or_reuse("key1", "tex", Counter(b"payload"))
+            finally:
+                os.replace = real_replace
+            self.assertEqual(os.listdir(d), [])  # no blob, no temp litter
+
+
 if __name__ == "__main__":
     unittest.main()
