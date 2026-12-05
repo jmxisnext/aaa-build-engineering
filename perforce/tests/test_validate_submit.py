@@ -156,5 +156,41 @@ class MainArgHandling(unittest.TestCase):
         self.assertIn("expected changelist number", err.getvalue())
 
 
+class PathsWithSpaces(unittest.TestCase):
+    """Regression: the file-line regex used `\\S+` for the depot path, so a path
+    containing a space never matched and the file skipped BOTH hygiene rules."""
+
+    def test_fetch_change_keeps_paths_with_spaces(self):
+        out = describe_output(["//game/main/Art/My Texture.psd", "//game/main/a b/c d.obj"])
+        with mock.patch.object(vs, "p4", lambda *a: out):
+            _, files = vs.fetch_change("4242")
+        self.assertEqual(files, ["//game/main/Art/My Texture.psd", "//game/main/a b/c d.obj"])
+
+    def test_build_artifact_with_space_is_rejected(self):
+        rc, err = run_main(make_fake_p4(describe_output(["//game/main/Bin/My Game.obj"])))
+        self.assertEqual(rc, 1)
+        self.assertIn("//game/main/Bin/My Game.obj", err)
+
+    def test_oversized_file_with_space_is_rejected(self):
+        path = "//game/main/Movies/Intro Cinematic.bik"
+        rc, err = run_main(make_fake_p4(describe_output([path]), {path: 200 * MB}))
+        self.assertEqual(rc, 1)
+        self.assertIn("[oversized] " + path, err)
+
+    def test_move_action_and_revision_are_stripped(self):
+        out = describe_output([]) + "... //game/main/Old Name.cpp#7 move/delete\n"
+        with mock.patch.object(vs, "p4", lambda *a: out):
+            _, files = vs.fetch_change("4242")
+        self.assertEqual(files, ["//game/main/Old Name.cpp"])
+
+    def test_unparseable_file_line_fails_closed(self):
+        out = describe_output([]) + "... //game/main/Bin/Foo.obj (no revision)\n"
+        with mock.patch.object(vs, "p4", lambda *a: out), \
+             mock.patch.object(vs.sys, "stderr", io.StringIO()):
+            with self.assertRaises(SystemExit) as cm:
+                vs.fetch_change("4242")
+        self.assertEqual(cm.exception.code, 1)
+
+
 if __name__ == "__main__":
     unittest.main()
