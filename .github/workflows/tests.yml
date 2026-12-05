@@ -61,6 +61,13 @@ jobs:
     runs-on: ubuntu-latest   # pwsh is preinstalled on GitHub ubuntu runners
     steps:
       - uses: actions/checkout@v4
+      # collect-metrics.Tests.ps1 runs the real pipeline/cook.py (the cook-stats ->
+      # dashboard feed round-trip), so this job needs Python + Pillow too.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Pillow
+        run: pip install pillow
       - name: build-dashboard render tests
         shell: pwsh
         run: ./dashboard/tests/build-dashboard.Tests.ps1
