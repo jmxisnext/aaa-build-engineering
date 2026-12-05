@@ -39,6 +39,13 @@ GATED_PREFIX = "//engine/"
 # PATH on Windows. Resolve p4.exe explicitly. Allow override via env.
 P4_EXE = os.environ.get("P4_EXE") or shutil.which("p4") or r"C:\Program Files\Perforce\p4.exe"
 
+# A `p4 describe -s` file line: "... //depot/path#<rev> <action>". The path is
+# matched greedily up to the LAST "#<rev> <action>" so depot paths containing
+# spaces are captured whole (a literal '#' in a filename is stored as %23, so
+# the final '#' is always the revision). The old `//\S+` pattern did not match
+# such lines at all, and the file silently escaped the trigger.
+FILE_LINE_RE = re.compile(r"^\.\.\. (//.+)#\d+ \S+\s*$")
+
 
 def p4(*args: str) -> str:
     """Run a p4 command and return stdout as text. Surface failures clearly."""
@@ -76,10 +83,15 @@ def fetch_change(change: str) -> tuple[str, list[str]]:
             in_files = True
             continue
         if in_files:
-            # Lines like: "... //engine/Code/Renderer.cpp#3 edit"
-            m = re.match(r"^\.\.\. (//\S+?)#\d+\s+\w+", line)
-            if m:
-                files.append(m.group(1))
+            if not line.startswith("... "):
+                continue
+            m = FILE_LINE_RE.match(line)
+            if not m:
+                # Fail closed: a file line we cannot parse is a file we would
+                # otherwise silently skip -- i.e. a policy bypass.
+                sys.stderr.write(f"trigger: could not parse file line {line!r}\n")
+                sys.exit(1)
+            files.append(m.group(1))
             continue
         # Description block: lines indented by a tab.
         if line.startswith("\t"):
