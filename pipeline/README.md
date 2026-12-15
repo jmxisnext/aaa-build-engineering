@@ -7,8 +7,9 @@ stores them content-addressed, and **skips re-cooking anything that didn't chang
 same idea as Unreal's Zen/DDC, in ~400 lines of stdlib + Pillow.
 
 > This is **slice 1 — the cooker core**, now **wired into CI** as an additive `Cook Assets`
-> TeamCity stage (warm-cache via self artifact-dep) + a dashboard panel — live TeamCity
-> validation is gated (see `ci/`). The C# WPF artist tool (roadmap step 3) is the remaining
+> TeamCity stage (warm-cache via self artifact-dep) + a dashboard panel, live-validated on
+> TeamCity 2026-06-24 (cold → warm; see `ci/lessons-learned.md` #15, including the one-time seed a
+> from-scratch server needs). The C# WPF artist tool (roadmap step 3) is the remaining
 > later step; *replacing* the Track-2 stub `Cook Data` job stays out of scope by design — the
 > new stage is additive (see *Out of scope*).
 
