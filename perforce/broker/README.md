@@ -71,7 +71,7 @@ command: ^submit$
 
 | User | Before (blanket reject) | After (allowlist) |
 |---|---|---|
-| `james` (human dev) | REJECT | REJECT — freeze still applies |
+| `devuser` (human dev) | REJECT | REJECT — freeze still applies |
 | `buildagent` (CI agent) | REJECT ← the gap | **PASS** → reaches p4d, logged |
 | `build-svc` (infra) | REJECT | **PASS** → reaches p4d, logged |
 
@@ -82,7 +82,7 @@ Proof the allowlisted submit actually traverses the broker: as `buildagent` the 
 Every submit *decision* lands in `broker.log`, allowlisted ones included (machine name scrubbed to `ws01`):
 
 ```
-... pid 13200 james@ws01-main       'user-submit -d ...' Config: [REJECT]  Action: [REJECT]
+... pid 13200 devuser@ws01-main       'user-submit -d ...' Config: [REJECT]  Action: [REJECT]
 ... pid 27608 buildagent@ws01-main   'user-submit -d ...' Config: [PASS]    Action: [PASS]
 ... pid 26448 build-svc@ws01-main    'user-submit -d ...' Config: [PASS]    Action: [PASS]
 ```

@@ -95,7 +95,7 @@ vcsName  = perforce
 project  = { id: AAASandbox }          # project-scoped — REQUIRES the project to exist first
 properties:
   port              = host.docker.internal:1667   # TeamCity polls through the broker
-  user              = james
+  user              = devuser
   use-client        = stream                        # stream mode...
   stream            = //game/main                   # ...bound to this stream
   p4-exe            = p4

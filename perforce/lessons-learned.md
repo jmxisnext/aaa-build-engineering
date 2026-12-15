@@ -112,7 +112,7 @@ Two gotchas:
 - **Order matters.** Put the reject first and the allow rule is dead code — every submit is rejected before the allow is ever consulted.
 - **Anchor the user regex.** `user = build-svc;` is unanchored — it also matches `build-svc-test`, `not-build-svc`, etc. Use `^(...)$`, the same discipline as the command pattern (`^submit$`, not bare `submit`).
 
-**Verified:** through the broker, `buildagent` and `build-svc` submits log `Config: [PASS] / Action: [PASS]` and reach p4d (which replies `No files to submit from the default changelist` — a p4d-only message, proving traversal); `james` logs `[REJECT]` and gets the freeze message from the broker itself.
+**Verified:** through the broker, `buildagent` and `build-svc` submits log `Config: [PASS] / Action: [PASS]` and reach p4d (which replies `No files to submit from the default changelist` — a p4d-only message, proving traversal); `devuser` logs `[REJECT]` and gets the freeze message from the broker itself.
 
 **Why a build engineer cares:** This is how you reconcile two requirements that look contradictory — "freeze all submits" and "the build pipeline must keep submitting." The exemption belongs in *policy* (versioned, reviewable, logged), not in an operator remembering to bypass. And because allowed submits PASS *through* the broker, they stay in `broker.log` — closing the audit-trail gap that bypassing opened.
 

@@ -33,7 +33,7 @@ prove the other.
 
 - VCS root `AAASandbox_GameMainStream` (verified live): `vcsName=perforce`,
   `port=host.docker.internal:1667` (TeamCity polls **through the broker**),
-  `stream=//game/main`, `user=james`. The Track 1↔2 wiring already exists — TeamCity
+  `stream=//game/main`, `user=devuser`. The Track 1↔2 wiring already exists — TeamCity
   sees P4 changes via the broker.
 - **No triggers currently exist** on any of the four configs — clean slate.
 - The broker (`perforce/broker/p4broker.conf`) sits on `:1667` → `p4d :1666` and
@@ -52,7 +52,7 @@ studios run (Warhorse, Gearbox). Verified against current docs (see §10):
   VCS trigger starts the build. So: P4 trigger = instant notify; VCS trigger = build.
 - **Refinements adopted to match best practice exactly:**
   1. **Least-privilege service user** (`ci-hook`) holding only the *Run build*
-     permission (Project Developer role) — not james, not superuser.
+     permission (Project Developer role) — not devuser, not superuser.
   2. **10-second delay** in the hook before notifying (JetBrains' own script does
      `sleep 10`) so Perforce finishes processing the changelist before TeamCity checks.
   3. **`change-commit`** confirmed as the correct trigger type (fires after the
@@ -91,7 +91,7 @@ dev (build-svc) --p4 submit--> p4broker :1667 --PASS (allowlisted)--> p4d :1666
 **Frozen-out path — non-allowlisted submit → nothing builds:**
 
 ```
-dev (james) --p4 submit--> p4broker :1667 --REJECT--> X never reaches p4d
+dev (devuser) --p4 submit--> p4broker :1667 --REJECT--> X never reaches p4d
                                 |
                                 v
                           broker.log (reject logged)
@@ -150,7 +150,7 @@ Idempotent, re-runnable actions:
    changes; the server's scheduled VCS check (~60s default) is the fallback path, and
    the hook forces an immediate check on top of it.
 3. **Install the p4d `change-commit` trigger** (`p4 -p localhost:1666 triggers -i`,
-   run as super `james`), referencing the **deployed** script path, skip-if-present:
+   run as super `devuser`), referencing the **deployed** script path, skip-if-present:
 
    ```
    check-for-changes-teamcity change-commit //game/main/... "pwsh -NoProfile -File C:\PerforceSandbox\triggers\notify-teamcity.ps1 -Change %change%"
@@ -173,7 +173,7 @@ The demoable artifact / self-test. Setup-then-two-cases:
 
 - **Identity setup (idempotent):** ensure P4 user `build-svc` (`p4 user -f -i`) and a
   client `build-svc-ws` mapping `//game/main/...` exist; `build-svc` matches the broker
-  allowlist `^build-svc$`. The non-allowlisted identity is the existing `james`.
+  allowlist `^build-svc$`. The non-allowlisted identity is the existing `devuser`.
 - **Demo change target:** `//game/main/ci-demo/heartbeat.txt` — an inert text file
   outside the C++ build globs, so submitting it triggers the chain *and* keeps Compile
   green. (A real source change would trigger identically.)
@@ -181,7 +181,7 @@ The demoable artifact / self-test. Setup-then-two-cases:
   `build-svc` via broker `:1667`, edit + submit `heartbeat.txt`. **Pass** =
   broker.log shows PASS **and** a new Package build (id > baseline) at the new
   changelist appears within 90s **and** it finishes green.
-- **Case B (frozen-out):** as `james` via broker `:1667`, attempt the same submit.
+- **Case B (frozen-out):** as `devuser` via broker `:1667`, attempt the same submit.
   **Pass** = the submit returns the broker reject message / non-zero **and**
   `p4 changes -m1 //game/main/...` shows no new changelist **and** no new Package
   build appears within 30s.
@@ -203,7 +203,7 @@ The demoable artifact / self-test. Setup-then-two-cases:
   invariant is stated in `perforce/triggers/README.md` so nobody later adds an
   artifact-submit-back step without realizing it would self-trigger.
 - **Privilege** — installing a p4d trigger and creating P4 users require P4 super
-  (james); the hook's TeamCity identity needs only *Run build*.
+  (devuser); the hook's TeamCity identity needs only *Run build*.
 
 ## 7. Reset story (`docker compose down -v`)
 
@@ -227,7 +227,7 @@ The demoable artifact / self-test. Setup-then-two-cases:
 
 - `build-svc` can be created and can submit through the broker (broker passes by user
   name; P4 protections allow write to `//game/main/...`).
-- `james` holds P4 super in the sandbox (needed for `triggers -i` and `user -f -i`).
+- `devuser` holds P4 super in the sandbox (needed for `triggers -i` and `user -f -i`).
 - `pwsh` is resolvable from the p4d trigger invocation (else use the full path to
   `pwsh.exe` in the trigger line).
 - TeamCity REST specifics hold as written: `PROJECT_DEVELOPER` roleId, the user/token

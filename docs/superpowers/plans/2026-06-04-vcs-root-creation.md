@@ -156,7 +156,7 @@ function Ensure-VcsRootDefinition {
         project = @{ id = $ProjectId }
         properties = @{ property = @(
             @{ name = "port";              value = "host.docker.internal:1667" }
-            @{ name = "user";              value = "james" }
+            @{ name = "user";              value = "devuser" }
             @{ name = "use-client";        value = "stream" }
             @{ name = "stream";            value = "//game/main" }
             @{ name = "p4-exe";            value = "p4" }
@@ -377,7 +377,7 @@ $auth = "Basic " + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes(":$
 $h = @{ Authorization=$auth; Accept="application/json" }
 $r = Invoke-RestMethod -Uri "http://localhost:8111/app/rest/vcs-roots/id:AAASandbox_GameMainStream" -Headers $h
 $got = @{}; foreach($p in $r.properties.property){ $got[$p.name]=$p.value }
-$expect = @{ "port"="host.docker.internal:1667"; "user"="james"; "use-client"="stream"; "stream"="//game/main"; "p4-exe"="p4" }
+$expect = @{ "port"="host.docker.internal:1667"; "user"="devuser"; "use-client"="stream"; "stream"="//game/main"; "p4-exe"="p4" }
 $bad = 0; foreach($k in $expect.Keys){ if($got[$k] -ne $expect[$k]){ $bad++; "DIFFER $k: got=[$($got[$k])] expect=[$($expect[$k])]" } }
 $woOk = $got["workspace-options"] -match 'use-client|stream' -or ($got["workspace-options"] -split "`n").Count -eq 4
 if ($bad -eq 0 -and ($got["workspace-options"] -split "`n").Count -eq 4) { "ZERO-DIFF: recreated root matches the verified shape" } else { "REVIEW: $bad property diffs (see above)" }
@@ -403,7 +403,7 @@ The VCS root in TeamCity should be configured as:
 |---|---|
 | Type | Perforce Helix Core |
 | Port | `host.docker.internal:1667` |
-| User | `james` |
+| User | `devuser` |
 | Client mapping | `//game/main/... //%P4CLIENT%/...` |
 | Use ticket-based auth | (no auth required in this sandbox) |
 ```
@@ -418,7 +418,7 @@ shape is:
 |---|---|
 | Type | Perforce Helix Core |
 | Port | `host.docker.internal:1667` (polled through the broker) |
-| User | `james` |
+| User | `devuser` |
 | Workspace | **Stream** `//game/main` (`use-client=stream`) — not a client mapping |
 | Use ticket-based auth | (no auth required in this sandbox) |
 ```

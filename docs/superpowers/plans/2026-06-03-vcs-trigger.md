@@ -15,7 +15,7 @@
 ## Preconditions (verify before starting — see Task 1)
 
 - The stack is **up**: p4d `:1666`, broker `:1667`, TeamCity server + 2 agents (`docker compose ps` all healthy/up).
-- The shell's ambient Perforce env can reach p4d as **super** user `james` (`p4 -p localhost:1666 -u james info` works; `james` has admin rights for `triggers -i` / `user -f`).
+- The shell's ambient Perforce env can reach p4d as **super** user `devuser` (`p4 -p localhost:1666 -u devuser info` works; `devuser` has admin rights for `triggers -i` / `user -f`).
 - The broker code-freeze (Policy 2 in `perforce/broker/p4broker.conf`) is **active** — required for Case B to reject.
 - `pwsh` resolves on PATH (the p4d trigger line calls `pwsh`).
 - Run all scripts from the repo root `J:\jammers-lab\aaa-build-engineering` unless noted.
@@ -50,14 +50,14 @@ docker compose -f ci/docker-compose.yml ps
 ```
 Expected: `teamcity-server` healthy, `teamcity-agent` + `teamcity-agent-02` up.
 
-- [ ] **Step 2: Confirm james is P4 super and can administer**
+- [ ] **Step 2: Confirm devuser is P4 super and can administer**
 
 Run:
 ```powershell
-p4 -p localhost:1666 -u james info
-p4 -p localhost:1666 -u james protects -m
+p4 -p localhost:1666 -u devuser info
+p4 -p localhost:1666 -u devuser protects -m
 ```
-Expected: `info` prints server data; `protects -m` prints `super` (or higher). If it prints a lower level, `triggers -i` / `user -f` will fail — resolve P4 auth (e.g. `p4 -p localhost:1666 -u james login`) before Task 3/4.
+Expected: `info` prints server data; `protects -m` prints `super` (or higher). If it prints a lower level, `triggers -i` / `user -f` will fail — resolve P4 auth (e.g. `p4 -p localhost:1666 -u devuser login`) before Task 3/4.
 
 - [ ] **Step 3: Confirm the broker freeze is active (Case B depends on it)**
 
@@ -223,7 +223,7 @@ param(
     [string]$HookUser     = "ci-hook",
     [string]$TokenName    = "p4-commit-hook",
     [string]$P4Port       = "localhost:1666",
-    [string]$P4User       = "james",
+    [string]$P4User       = "devuser",
     [string]$TriggerHome  = "C:\PerforceSandbox\triggers",
     [string]$RepoTriggers = "J:\jammers-lab\aaa-build-engineering\perforce\triggers",
     [string]$NotifyScript = "C:\PerforceSandbox\triggers\notify-teamcity.ps1"   # the DEPLOYED path
@@ -377,7 +377,7 @@ Run:
 $tok = (docker exec teamcity-server sh -c "grep 'Super user authentication token:' /opt/teamcity/logs/teamcity-server.log | tail -n 1") -replace '.*token: (\d+).*','$1'
 $auth = "Basic " + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes(":$tok"))
 (Invoke-RestMethod -Headers @{Authorization=$auth;Accept='application/json'} -Uri "http://localhost:8111/app/rest/buildTypes/id:AAASandbox_Package/triggers").trigger | Format-Table type,id
-p4 -p localhost:1666 -u james triggers -o | Select-String 'check-for-changes-teamcity'
+p4 -p localhost:1666 -u devuser triggers -o | Select-String 'check-for-changes-teamcity'
 ```
 Expected: a `vcsTrigger` row; and the `check-for-changes-teamcity change-commit //game/main/...` line.
 
@@ -414,11 +414,11 @@ git commit -m "ci(track2): idempotent VCS-trigger installer (token + vcsTrigger 
 .DESCRIPTION
   Case A (allowed): submit as allowlisted build-svc through the broker :1667
     -> broker PASS -> change-commit hook -> chain fires within -FireTimeoutSec, green.
-  Case B (frozen-out): submit as non-allowlisted james through :1667
+  Case B (frozen-out): submit as non-allowlisted devuser through :1667
     -> broker REJECT -> no changelist lands, no build within -NoFireWindowSec.
 
   Admin setup (creating users/clients, seeding the heartbeat file) goes DIRECT
-  to p4d :1666 as super james. Only the two TESTED submits go through the broker.
+  to p4d :1666 as super devuser. Only the two TESTED submits go through the broker.
 #>
 param(
     [string]$Token,
@@ -428,7 +428,7 @@ param(
     [string]$Broker     = "localhost:1667",
     [string]$Stream     = "//game/main",
     [string]$AllowUser  = "build-svc",
-    [string]$DenyUser   = "james",
+    [string]$DenyUser   = "devuser",
     [string]$WsRoot     = "C:\PerforceSandbox\ws",
     [int]$FireTimeoutSec  = 90,
     [int]$NoFireWindowSec = 30
@@ -470,21 +470,21 @@ function Wait-NewBuild([int]$Baseline, [int]$TimeoutSec) {
     return $null
 }
 
-# ---------- admin setup (direct to p4d as super james) ----------
+# ---------- admin setup (direct to p4d as super devuser) ----------
 function Ensure-Identities {
     "User: $AllowUser`nEmail: $AllowUser@example.invalid`nFullName: Build Service Account`n" |
-        & p4 -p $P4d -u james user -f -i | Out-Null
+        & p4 -p $P4d -u devuser user -f -i | Out-Null
     foreach ($pair in @(@($AllowUser, "$AllowUser-ws"), @($DenyUser, "$DenyUser-ws"))) {
         $owner = $pair[0]; $client = $pair[1]
         $root = Join-Path $WsRoot $owner
         New-Item -ItemType Directory -Path $root -Force | Out-Null
         "Client: $client`nOwner: $owner`nRoot: $root`nStream: $Stream`n" |
-            & p4 -p $P4d -u james client -i | Out-Null
+            & p4 -p $P4d -u devuser client -i | Out-Null
     }
     Write-Host "[setup] identities + clients ready" -ForegroundColor DarkGray
 }
 function Ensure-Heartbeat {
-    $env:P4PORT = $P4d; $env:P4USER = "james"; $env:P4CLIENT = "$DenyUser-ws"
+    $env:P4PORT = $P4d; $env:P4USER = "devuser"; $env:P4CLIENT = "$DenyUser-ws"
     if (-not (& p4 files "$Stream/ci-demo/heartbeat.txt" 2>$null)) {
         $root = Join-Path $WsRoot $DenyUser
         & p4 sync -q "$Stream/..." 2>$null | Out-Null
@@ -517,7 +517,7 @@ function Invoke-CaseA {
 function Invoke-CaseB {
     Write-Host "`n== Case B: frozen-out submit fires nothing ==" -ForegroundColor Cyan
     $baseline = Get-LatestPackageId
-    $before = (& p4 -p $P4d -u james changes -m1 "$Stream/ci-demo/heartbeat.txt") -join ""
+    $before = (& p4 -p $P4d -u devuser changes -m1 "$Stream/ci-demo/heartbeat.txt") -join ""
     $env:P4PORT = $Broker; $env:P4USER = $DenyUser; $env:P4CLIENT = "$DenyUser-ws"
     & p4 sync -q "$Stream/ci-demo/heartbeat.txt" | Out-Null
     & p4 edit "$Stream/ci-demo/heartbeat.txt" | Out-Null
@@ -527,7 +527,7 @@ function Invoke-CaseB {
     & p4 revert "$Stream/ci-demo/heartbeat.txt" | Out-Null    # clean the workspace either way
     if (-not $rejected) { Write-Host "  FAIL: frozen-out submit SUCCEEDED (broker did not block)" -ForegroundColor Red; return $false }
     if ($out -notmatch 'freeze|broker|reject') { Write-Host "  WARN: submit failed but message wasn't clearly a broker reject:`n$out" -ForegroundColor Yellow }
-    $after = (& p4 -p $P4d -u james changes -m1 "$Stream/ci-demo/heartbeat.txt") -join ""
+    $after = (& p4 -p $P4d -u devuser changes -m1 "$Stream/ci-demo/heartbeat.txt") -join ""
     if ($after -ne $before) { Write-Host "  FAIL: a changelist landed despite the freeze" -ForegroundColor Red; return $false }
     Write-Host "  rejected as expected; watching ${NoFireWindowSec}s to confirm no build..."
     $b = Wait-NewBuild $baseline $NoFireWindowSec
@@ -666,7 +666,7 @@ VCS trigger to Package, and installs a p4d `change-commit` trigger that runs
 
 - Case A: an allowlisted `build-svc` submit through the broker `:1667` fires the
   chain within ~90s, green.
-- Case B: a frozen-out `james` submit through `:1667` is rejected by the broker —
+- Case B: a frozen-out `devuser` submit through `:1667` is rejected by the broker —
   no changelist lands, no build fires.
 
 See `ci/lessons-learned.md` #7 for the durable-token and endpoint-topology gotchas,

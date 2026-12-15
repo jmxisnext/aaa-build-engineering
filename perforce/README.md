@@ -24,8 +24,8 @@ P4CLIENT = devuser-WS01-game-main      # the active stream workspace
 ```
 
 > **Sandbox identity:** this sandbox standardizes on the neutral P4 user **`devuser`** (studio-portable;
-> the scripts default to it). On a fresh box create it as a super user; to migrate an existing `james`
-> sandbox, `p4 renameuser --from=james --to=devuser` rewrites the user across changelists, workspaces,
+> the scripts default to it). On a fresh box create it as a super user; to migrate a sandbox whose super user
+> has a personal name, `p4 renameuser --from=<old-user> --to=devuser` rewrites the user across changelists, workspaces,
 > and protections in one step.
 
 `P4CLIENT` selects which workspace (and therefore which stream / view) `p4`

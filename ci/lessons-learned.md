@@ -60,7 +60,7 @@ Validate the probe command via `docker exec` before trusting it."*
 `host.docker.internal:1667` (the Track 1 broker). Clicked **Test connection**
 in the UI. Got a green "Connection successful." Broker log confirmed three
 commands had arrived from inside the TeamCity server container
-(`james@f9fccfdc92cc`, program string `[p4/2025.2/LINUX26X86_64/...]`):
+(`devuser@f9fccfdc92cc`, program string `[p4/2025.2/LINUX26X86_64/...]`):
 `user-changes`, `user-changes ... @23,@23`, `user-describe -s 23`. All
 `[PASS]` at the broker.
 
@@ -283,7 +283,7 @@ cleanly without more cores. TeamCity load-balanced on its
 own: in the 2-agent run Compile landed on agent-02, then the two leaves
 split across *both* agents. The broker log confirmed agent-02 synced
 through `:1667` with its own per-agent client
-(`james@TC_p4_agent_linux_02_…` running `user-sync …@24` → `[PASS]`),
+(`devuser@TC_p4_agent_linux_02_…` running `user-sync …@24` → `[PASS]`),
 so the second agent is a first-class CI citizen, not a bypass.
 
 **Two things a build engineer should take from the numbers:**
