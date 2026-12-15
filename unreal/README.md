@@ -138,4 +138,11 @@ throwing when `USERPROFILE` is unset, which made `emit-run-metric.ps1 -DryRun` f
   `lyra-pipeline.xml` ran compile→cook→package end-to-end under Horde (job `6a2da13d…`, ~28.5 min);
   the Horde job emits a `source=horde` `.metrics` and the dashboard shows an "Orchestrator parity —
   Horde vs TeamCity" row. Remaining Step-2 gap: CL-stamp parity (the `Package` node writes paks, not
-  the stamp). p4d must be up before submitting (server validates the Perforce cluster at lease-assignment).
+  the stamp); closed 2026-06-22, below. p4d must be up before submitting (server validates the Perforce
+  cluster at lease-assignment).
+
+- **2026-06-22:** **CL-stamp parity DONE**, closing Step 2. A `Stamp Lyra` node in
+  `lyra-pipeline.xml` runs `stamp-lyra-package.ps1` in-graph, and a live Horde run (job `6a3990fc…`)
+  wrote `build-info.json` with `source: horde` / `orchestrator: Horde`. The first attempt stamped
+  `teamcity`, because Horde runs its *deployed* config, not the repo's
+  ([`lessons-learned.md`](lessons-learned.md) #6). Details: [`horde/README.md`](horde/README.md) item 4.
