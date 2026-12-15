@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import os
+import shlex
 import time
 import unittest
 from contextlib import redirect_stdout
@@ -153,6 +154,26 @@ class Report(unittest.TestCase):
         self.assertIn("100", text)
         self.assertIn("alice", text)
         self.assertIn("fix thing", text)
+
+
+class DocumentedUsage(unittest.TestCase):
+    """Regression: the docstring's "filter to one user" example passed --user,
+    which is the P4USER the janitor logs in as. Run as documented, it filtered
+    nothing and janitored every user's changelists."""
+
+    def test_filter_example_filters_by_owner(self):
+        example = next(l for l in jan.__doc__.splitlines() if "some.engineer" in l)
+        argv = shlex.split(example)[2:]  # drop "python stale_cl_janitor.py"
+        p4 = FakeP4(changes=[], opened_by_cl={})
+        connect = mock.Mock(return_value=p4)
+        pending = mock.Mock(return_value=[])
+        with mock.patch.object(jan, "connect", connect), \
+             mock.patch.object(jan, "pending_changes", pending), \
+             redirect_stdout(io.StringIO()):
+            rc = jan.main(argv)
+        self.assertEqual(rc, 0)
+        pending.assert_called_once_with(p4, "some.engineer")
+        self.assertEqual(connect.call_args.args[1], "devuser")
 
 
 if __name__ == "__main__":

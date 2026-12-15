@@ -13,7 +13,7 @@ Usage:
     python stale_cl_janitor.py --days 7 --apply
 
     # Filter to one user:
-    python stale_cl_janitor.py --days 30 --user some.engineer
+    python stale_cl_janitor.py --days 30 --user-filter some.engineer
 
     # Verbose: print full description + file list for each match
     python stale_cl_janitor.py --days 7 --verbose
@@ -34,8 +34,9 @@ Safety:
     - Shelve preserves work. Revert frees files but the shelf retains
       every change. The original engineer can `p4 unshelve -s <CL>`
       to recover.
-    - --user filter prevents accidentally janitoring the whole studio
-      while testing.
+    - --user-filter limits a run to one owner's changelists, so a test
+      run can't janitor the whole studio. (--user is the P4USER the
+      janitor logs in as; it does not filter anything.)
 """
 
 from __future__ import annotations
