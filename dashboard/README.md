@@ -1,8 +1,8 @@
 # dashboard/ — build-pipeline observability (capstone aggregator)
 
 **Goal:** one self-contained `dashboard.html` that shows the whole pipeline at a
-glance — all four tracks (CI, accel, perforce, and the Unreal/Lyra pipeline) on a
-single page, built from a committed real snapshot, that **opens offline and demos
+glance — five feeds (CI, accel, perforce, the Unreal/Lyra pipeline, and the Track-5
+content cooker) on a single page, built from a committed real snapshot, that **opens offline and demos
 any time**. No server, no build step at view time, no external requests.
 
 This is the capstone view for the repo: it doesn't add a new build capability,
@@ -12,16 +12,17 @@ one screen — the "here's the pipeline I built" artifact you point an interview
 ## The pipeline
 
 ```
-  TeamCity REST   ─┐
-  bench -Json      │
-  p4 streams       ┼─►  collect-metrics.ps1  ─►  data/snapshot.json  ─►  build-dashboard.ps1  ─►  dashboard.html
-  unreal/.metrics ─┘     (gather + normalize)      (committed state)        (render, no JS)        (committed artifact)
+  TeamCity REST     ─┐
+  bench -Json        │
+  p4 streams         ┼─►  collect-metrics.ps1  ─►  data/snapshot.json  ─►  build-dashboard.ps1  ─►  dashboard.html
+  unreal/.metrics    │     (gather + normalize)      (committed state)        (render, no JS)        (committed artifact)
+  pipeline/.metrics ─┘
 ```
 
 Two stages, deliberately split so the *capture* (needs infra) is separate from
 the *render* (pure, deterministic, runs anywhere):
 
-1. **`collect-metrics.ps1`** queries the four feeds and writes a normalized
+1. **`collect-metrics.ps1`** queries the five feeds and writes a normalized
    `data/snapshot.json`. Each feed independently falls back to the prior
    snapshot's section (marked `stale`) if its source is unreachable — so a
    partial infra state still produces a complete, committable snapshot.
@@ -34,7 +35,7 @@ Both `snapshot.json` and `dashboard.html` are committed as the demo state.
 
 | Path | What |
 |---|---|
-| `scripts/collect-metrics.ps1` | Gathers the four feeds (CI: TeamCity REST · accel: `bench -Json` emits · perforce: live `p4` · unreal: the Track-4 wrappers' `unreal/.metrics` emits) into `data/snapshot.json`, with per-feed stale-fallback. Pure transforms (`ConvertFrom-TcBuilds`, `ConvertFrom-P4Streams`, `Get-AccelFeed`, `ConvertFrom-UnrealMetrics`, `Merge-Feed`) are unit-tested. |
+| `scripts/collect-metrics.ps1` | Gathers the five feeds (CI: TeamCity REST · accel: `bench -Json` emits · perforce: live `p4` · unreal: the Track-4 wrappers' `unreal/.metrics` emits · pipeline: the cooker's `pipeline/.metrics` cook stats) into `data/snapshot.json`, with per-feed stale-fallback. Pure transforms (`ConvertFrom-TcBuilds`, `ConvertFrom-P4Streams`, `Get-AccelFeed`, `ConvertFrom-UnrealMetrics`, `ConvertFrom-PipelineMetrics`, `Merge-Feed`) are unit-tested. |
 | `scripts/build-dashboard.ps1` | Renders a snapshot into a single self-contained `dashboard.html`. Inline SVG helpers (`New-SvgTimeline`, `New-SvgBars`, `New-DurationBars`) + `Get-DashboardHtml`. Deterministic. |
 | `scripts/seed-build-history.ps1` | Operational: brings TeamCity up, bootstraps the AAASandbox chain, and drives `-Builds` real changelist/chain runs so the CI panel has a real trend. Re-uses `ci/scripts` wholesale. `-DryRun` prints the plan without touching infra. |
 | `data/snapshot.fixture.json` | Small deterministic fixture exercising every render path (green + red CI builds across changelists, all accel sub-sections, the perforce panel). Drives the render tests. |

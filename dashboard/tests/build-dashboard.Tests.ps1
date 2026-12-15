@@ -92,4 +92,10 @@ Assert-True ($arRender -ceq $baseUtc) 'render is locale-invariant (ar-SA/-05:00 
 Assert-Match 'linker:' $html 'renders the accel link row'
 Assert-Match '/LTCG'   $html 'renders the LTCG link cost'
 
+# ---- footer: snapshot time as labelled UTC, and every feed named ----
+Assert-Match 'generated 2026-06-04 17:00 UTC' $html 'footer shows the snapshot time as labelled UTC'
+Assert-Match 'pipeline &rarr; cook stats'      $html 'footer names the pipeline (cook stats) feed'
+$noGen = $snap.PSObject.Copy(); $noGen.generatedUtc = $null
+Assert-Match 'generated unknown' (Get-DashboardHtml -Snapshot $noGen) 'missing generatedUtc renders as unknown, not a bare " UTC"'
+
 Assert-Summary

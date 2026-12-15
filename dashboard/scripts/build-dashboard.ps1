@@ -171,7 +171,10 @@ function Get-DashboardHtml {
         "</div>"
     } else { "" }
 
-    $gen = ConvertTo-HtmlText $Snapshot.generatedUtc
+    # Same pinned UTC formatting as the panels, labelled, instead of the bare invariant
+    # [string] cast ("06/24/2026 15:39:41", no zone).
+    $genWhen = Format-When $Snapshot.generatedUtc 'yyyy-MM-dd HH:mm'
+    $gen = if ($genWhen) { ConvertTo-HtmlText "$genWhen UTC" } else { 'unknown' }
 
 @"
 <!doctype html>
@@ -233,7 +236,7 @@ $proxyLine
 </div>
 </div>
 
-<footer>generated $gen &middot; CI &rarr; TeamCity REST &middot; accel &rarr; bench -Json &middot; perforce &rarr; p4 streams/triggers &middot; unreal &rarr; .metrics &middot; self-contained, no external requests</footer>
+<footer>generated $gen &middot; CI &rarr; TeamCity REST &middot; accel &rarr; bench -Json &middot; perforce &rarr; p4 streams/triggers &middot; unreal &rarr; .metrics &middot; pipeline &rarr; cook stats &middot; self-contained, no external requests</footer>
 </div></body></html>
 "@
 }

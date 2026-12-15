@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
-  Gather the three track feeds (CI: TeamCity REST; accel: bench -Json emits; perforce:
-  live p4) into dashboard/data/snapshot.json. Each feed independently falls back to the
+  Gather the five feeds (CI: TeamCity REST; accel: bench -Json emits; perforce: live p4;
+  unreal: unreal/.metrics emits; pipeline: the cooker's pipeline/.metrics cook stats) into
+  dashboard/data/snapshot.json. Each feed independently falls back to the
   prior snapshot's section (marked stale) when its source is unreachable, so a partial
   infra state still produces a complete, committable snapshot.
 .EXAMPLE
@@ -209,7 +210,7 @@ function Invoke-Main {
         pipeline = Merge-Feed -New $pipeline -Prior $prior.pipeline
     }
     $snap | ConvertTo-Json -Depth 8 | Set-Content -Path $Out -Encoding ascii
-    Write-Host "wrote $Out (ci stale=$($snap.ci.stale) accel=$([bool]$snap.accel) perforce stale=$($snap.perforce.stale) unreal stale=$($snap.unreal.stale))"
+    Write-Host "wrote $Out (ci stale=$($snap.ci.stale) accel=$([bool]$snap.accel) perforce stale=$($snap.perforce.stale) unreal stale=$($snap.unreal.stale) pipeline stale=$($snap.pipeline.stale))"
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
