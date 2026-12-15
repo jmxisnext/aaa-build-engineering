@@ -9,6 +9,8 @@
 #   * perforce triggers/tools  — Python (stdlib unittest)
 #   * hoops_tests (ShotMeter)  — C++ (cmake + ctest)
 #   * dashboard render/collect — PowerShell (the repo's .ps1 assert harness)
+#   * unreal scripts           — PowerShell (engine-independent logic tests)
+#   * ci build-config shape    — PowerShell
 #
 # A suite whose toolchain is missing is SKIPPED (not failed), so this is useful
 # on a dev box that only has some of the toolchains. Exit code is nonzero iff a
@@ -80,6 +82,33 @@ if command -v pwsh >/dev/null 2>&1; then
 else
     echo "  pwsh not found — skipping (CI runs this on a pwsh-equipped runner)"
     record SKIP "dashboard (powershell)"
+fi
+
+# ---- 4. Unreal scripts (PowerShell) -----------------------------------------
+hr; echo "[unreal] PowerShell script tests (no engine needed)"
+if command -v pwsh >/dev/null 2>&1; then
+    ue_ok=1
+    for t in unreal/tests/*.Tests.ps1; do
+        echo "  -> $t"
+        pwsh -NoProfile -File "$t" || ue_ok=0
+    done
+    [ "$ue_ok" -eq 1 ] && record PASS "unreal scripts (powershell)" || record FAIL "unreal scripts (powershell)"
+else
+    echo "  pwsh not found — skipping (CI runs this on a pwsh-equipped runner)"
+    record SKIP "unreal scripts (powershell)"
+fi
+
+# ---- 5. CI build-config shape (PowerShell) ---------------------------------
+hr; echo "[ci] PowerShell build-config tests"
+if command -v pwsh >/dev/null 2>&1; then
+    if pwsh -NoProfile -File ci/tests/build-configs.Tests.ps1; then
+        record PASS "ci build-configs (powershell)"
+    else
+        record FAIL "ci build-configs (powershell)"
+    fi
+else
+    echo "  pwsh not found — skipping (CI runs this on a pwsh-equipped runner)"
+    record SKIP "ci build-configs (powershell)"
 fi
 
 # ---- summary ----------------------------------------------------------------

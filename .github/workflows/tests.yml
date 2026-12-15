@@ -74,3 +74,28 @@ jobs:
       - name: collect-metrics transform tests
         shell: pwsh
         run: ./dashboard/tests/collect-metrics.Tests.ps1
+
+  unreal-scripts:
+    name: unreal scripts (powershell)
+    runs-on: ubuntu-latest   # pwsh is preinstalled on GitHub ubuntu runners
+    steps:
+      - uses: actions/checkout@v4
+      # Engine-independent: no UE install, services or RunUAT. Every suite runs
+      # in its own pwsh, and a glob that matches nothing fails the step.
+      - name: unreal/tests/*.Tests.ps1
+        run: |
+          ok=1
+          for t in unreal/tests/*.Tests.ps1; do
+            echo "-> $t"
+            pwsh -NoProfile -File "$t" || ok=0
+          done
+          [ "$ok" -eq 1 ]
+
+  ci-build-configs:
+    name: ci build-config shape (powershell)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: build-configs tests
+        shell: pwsh
+        run: ./ci/tests/build-configs.Tests.ps1
