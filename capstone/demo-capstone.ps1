@@ -203,7 +203,7 @@ $cookId = [int]$q.id
 Info "queued Cook Assets (build id $cookId); waiting up to ${CookTimeoutSec}s..."
 $cook = Wait-BuildFinished $cookId $CookTimeoutSec
 if (-not $cook)                 { Die "Cook Assets did not finish within ${CookTimeoutSec}s" }
-if ($cook.status -ne 'SUCCESS') { Die "Cook Assets #$($cook.number) finished $($cook.status)" }
+if ($cook.status -ne 'SUCCESS') { Die "Cook Assets #$($cook.number) finished $($cook.status) (on a from-scratch stack, seed the warm cache once first: ci/lessons-learned.md #15)" }
 # pull the cook-stats artifact down to the host pipeline/.metrics so the dashboard Cook panel sees it
 $metricsDir = Join-Path $Repo 'pipeline\.metrics'
 New-Item -ItemType Directory -Path $metricsDir -Force | Out-Null

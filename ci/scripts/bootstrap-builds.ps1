@@ -194,9 +194,12 @@ function Add-ArtifactDep {
 # Self artifact-dependency for the warm cache: restore THIS build config's own
 # last-successful artifact (the CAS) before it runs. revisionName=lastSuccessful so
 # it does NOT require a same-chain build; cleanDestinationDirectory=false so the
-# restored CAS is overlaid, not wiped. On the first-ever build no successful build
-# exists yet -> TeamCity resolves nothing and the cook runs cold (validated in the
-# gated run; the cached>0 guard covers a misconfigured round-trip).
+# restored CAS is overlaid, not wiped. It cannot bootstrap itself: until one
+# successful build exists, TeamCity fails the build at "Resolving artifact
+# dependencies" (404 on latest.lastSuccessful) before the cook runs, and there is no
+# "optional dependency" flag. On a from-scratch server, seed it once: detach this
+# dep, run one (cold) build to publish the CAS, then re-attach it. See
+# ci/lessons-learned.md #15. The cached>0 guard covers a misconfigured round-trip.
 function Add-SelfArtifactDep {
     param([string]$BuildTypeId, [string]$PathRules)
     $body = @{

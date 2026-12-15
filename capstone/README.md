@@ -28,8 +28,8 @@ so it doubles as an integration self-test.
    artifact the demo just pulled into `pipeline/.metrics/`.
 3. **Content-addressed cook** — the real cooker runs with warm-cache semantics; the Cook (Track 5)
    panel shows cooked-vs-cached. Warm reuse (cache hits) requires a *prior* successful `Cook Assets`
-   build whose CAS gets restored — so the **first run on a fresh stack cooks cold (still green);
-   re-run to demonstrate cache hits**.
+   build whose CAS gets restored — so **a from-scratch stack needs one seed build first** (see
+   *Honest scoping*); after that, runs show cache hits.
 4. **Ephemeral CI** — *scripted-disposable agent is Slice 2 (stretch)*; this Slice-1 run uses the
    standing compose agent. See **Roadmap** below.
 
@@ -81,7 +81,7 @@ Abbreviated illustration (the script prints Cyan step headers, two preflight OKs
 [2/6] Track 1 ...          OK: submitted CL N through the freeze broker (allowlisted build-svc)
 [3/6] Track 2 ...          OK: chain green: Package #N at CL N
 [4/6] Provenance ...       { p4_changelist, teamcity_build_number, ... };  OK: provenance: CL N -> build #N -> hoops-brawl-clN.tar.gz
-[5/6] Track 5 ...          OK: Cook Assets #N SUCCESS - WARM cache hit: cached 8   (first run on a fresh stack: "cold cook" + a cold-cache WARN)
+[5/6] Track 5 ...          OK: Cook Assets #N SUCCESS - WARM cache hit: cached 8   (on a cache miss, e.g. after a COOKER_VERSION bump: "cold cook" + a cold-cache WARN)
 [6/6] Observability ...    OK: dashboard regenerated: <path>\dashboard.html
 
 ================ CAPSTONE DEMO: GREEN ================
@@ -125,9 +125,14 @@ after a restart is slower — bump these), plus `-BaseUrl`, `-Stream`, etc.
 
 - **Two cooks on purpose.** The hoops-chain `Cook Data` is a toy stand-in; the real content-addressed
   cook is the additive `Cook Assets` stage. They are shown side-by-side, never merged.
-- **First run cooks cold.** Warm-cache hits need a prior `Cook Assets` build to restore the CAS from.
-  On a freshly-bootstrapped/reset stack the first run is legitimately green-but-cold (the script prints
-  a cold-cache WARN and qualifies the summary); a second run demonstrates the warm cache hits.
+- **A from-scratch stack needs one seed build.** Warm-cache hits need a prior successful `Cook Assets`
+  build to restore the CAS from, and the stage gets it through a self artifact-dependency that TeamCity
+  can't make optional. So after `down -v` and a fresh `bootstrap-builds.ps1`, the first `Cook Assets`
+  build fails at *Resolving artifact dependencies* (404) before it cooks, and the demo stops at step 5.
+  Seed it once: detach that dependency, run one build (a cold cook that publishes the CAS), then
+  re-attach it ([`ci/lessons-learned.md` #15](../ci/lessons-learned.md)). Runs are warm from then on.
+  A cook can still be green-but-cold when the restored cache doesn't match (for example after a
+  `COOKER_VERSION` bump); the script then prints a cold-cache WARN and qualifies the summary.
 - **Cook → dashboard wiring.** `collect-metrics.ps1` pulls the **CI feed live from TeamCity** but reads
   the **cook feed from local `pipeline/.metrics/`**. `demo-capstone.ps1` bridges that itself — it
   downloads the latest `Cook Assets` `cook-stats` artifact into `pipeline/.metrics/` before
