@@ -28,11 +28,13 @@ function Find-LyraUproject {
   if ($Uproject) { return $Uproject }
   # 'Create Project' sample projects are NOT in the launcher manifest - scan the
   # usual project roots. Sample folder is 'LyraStarterGame', project is 'Lyra.uproject'.
+  # USERPROFILE is unset off Windows (and for some service accounts); Join-Path on $null
+  # throws, which made every caller fatal - including emit-run-metric's best-effort lookup.
   $roots = @(
     'G:\UnrealProjects', 'G:\Unreal Projects',
-    (Join-Path $env:USERPROFILE 'Documents\Unreal Projects'),
+    $(if ($env:USERPROFILE) { Join-Path $env:USERPROFILE 'Documents\Unreal Projects' }),
     'D:\UnrealProjects', 'G:\', 'D:\'
-  ) | Where-Object { Test-Path $_ }
+  ) | Where-Object { $_ -and (Test-Path $_) }
   foreach ($root in $roots) {
     $u = Get-ChildItem -Path $root -Filter 'Lyra*.uproject' -Recurse -Depth 3 -ErrorAction SilentlyContinue |
          Select-Object -First 1

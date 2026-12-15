@@ -55,4 +55,18 @@ Assert-Equal '51'     $m.changelist                         'carries changelist'
 $mf = New-RunMetric -Source 'horde' -Target 'Lyra Pipeline' -DurationSec 5.0 -ExitCode 1 -Utc '2026-06-13T19:11:54Z'
 Assert-True (-not [bool]$mf.success) 'exitCode 1 -> success false'
 
+# ---- Find-LyraUproject: explicit path short-circuits; a missing USERPROFILE must not throw ----
+# Regression: Join-Path on a null USERPROFILE (Linux, some service accounts) threw, which broke
+# emit-run-metric.ps1's "provenance is best-effort, never fatal" contract.
+Assert-Equal 'X:\given.uproject' (Find-LyraUproject -Uproject 'X:\given.uproject') 'explicit -Uproject is returned as-is'
+$savedProfile = $env:USERPROFILE
+try {
+  $env:USERPROFILE = $null
+  $threw = $null
+  try { $null = Find-LyraUproject } catch { $threw = $_.Exception.Message }
+  Assert-True ($null -eq $threw) "Find-LyraUproject does not throw when USERPROFILE is unset ($threw)"
+} finally {
+  $env:USERPROFILE = $savedProfile
+}
+
 Assert-Summary

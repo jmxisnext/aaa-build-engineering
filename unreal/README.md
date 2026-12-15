@@ -68,6 +68,14 @@ also consolidates the project's Shared-DDC writes off `G:\` onto `D:\` (closing 
   cook reads the same folder and skips the shader compile. `horde-preflight.ps1` checks the var is
   set before a heavy run.
 
+## Tests
+
+`unreal/tests/*.Tests.ps1` cover the scripts' pure logic (BuildGraph XML, arg assembly, metric
+emission, the Horde preflight, the shared-DDC switch) with the repo's throw-on-failure
+`_assert.ps1` harness. They need no engine, services or RunUAT, so `run-tests.sh` runs them
+wherever `pwsh` exists, and CI runs them on Linux. Running there caught `Find-LyraUproject`
+throwing when `USERPROFILE` is unset, which made `emit-run-metric.ps1 -DryRun` fatal.
+
 ## Status
 
 - **2026-06-04:** Prereqs **3/3 green** — VS2022 17.14 · UE 5.6.1 (`G:\UnrealEngine\UE_5.6`) ·
