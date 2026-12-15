@@ -136,6 +136,14 @@ Two gotchas:
 
 **Why a build engineer cares:** Knowing which Helix components ship in which package is provisioning-101 — you do **not** get `p4d`/`p4broker`/`p4p` from the visual-client installer, so a "just install P4V" runbook leaves you without a server, broker, or proxy. And "build everything around the one privileged step" is exactly how you keep provisioning/CI automation reviewable instead of smuggling credentialed or binary-fetching steps into the middle of a script.
 
+## 14. A deny-list trigger must read the file action — a `delete` is not an `add`
+
+**What happened:** A code review of `validate-submit.py` found that it parsed each `... //path#rev action` line but kept only the path. Both rules then ran on every file, so a changelist that *deletes* an already-versioned `.obj` was rejected as a `[build-artifact]` submit. Junk that predated the trigger could never be cleaned up, and the other way out, `p4 obliterate`, is broker-blocked. This was found in review and is covered by unit tests; `demo-validate-submit.ps1` has not yet been re-run against the sandbox with a delete case.
+
+**Fix:** Capture the action and drop removals (`delete`, and `move/delete`, the source half of a rename) before either rule runs. Everything that puts content at a path (`add`, `edit`, `branch`, `integrate`, `move/add`) is still checked, so moving a `.obj` to another folder is still rejected at its destination. The size rule also no longer calls `p4 fstat` for files that have no content.
+
+**Why a build engineer cares:** A policy trigger that blocks the *removal* of what it bans turns a hygiene rule into a ratchet: the depot can only get dirtier. Every rule needs a path back to compliance, and the file action is what tells a cleanup from a violation. `require-engine-tag.py` still counts deletes, and should: deleting engine code is an engine change.
+
 ---
 
 ## TL;DR — interview-ready bullets
@@ -156,3 +164,4 @@ These are the kinds of one-liners a build engineer interviewee should be able to
 - "A broker freeze that blocks everyone forces an audit-destroying bypass. Reconcile 'freeze' with 'CI must keep submitting' via an *ordered* service-account allowlist — a `pass` rule (anchored user regex) before the blanket `reject` — so allowed submits stay in `broker.log`."
 - "Submit triggers fire change-submit → change-content → change-commit. Filename/description rules can run at change-submit; size/content rules MUST run at change-content, reading bytes via the `@=<change>` revision spec. Register at the earliest phase that already has your data."
 - "p4p (proxy), p4d (server), and p4broker are NOT in the P4V client bundle — they're separate version-matched filehost binaries. Provisioning a server or remote office means fetching those, not running the GUI installer."
+- "A submit trigger must read the file *action*. Policing a `delete` like an `add` makes banned files impossible to remove: exempt `delete`/`move/delete`, keep checking `move/add`."

@@ -16,6 +16,12 @@ Rejects two classes of bad submit, regardless of which depot they target:
      broker/p4broker.conf). Cheaper to stop the file at submit than to file a
      ticket to rewrite history.
 
+Both rules police the files a change PUTS content at. Removals (`delete`,
+and `move/delete`, the source half of a rename) are exempt: deleting an
+already-versioned .obj is exactly the cleanup rule 1 asks for, and a removed
+file has no content to size. Everything else (add, edit, branch, integrate,
+move/add, ...) is checked.
+
 WHY change-content (not change-submit) — the load-bearing design choice:
   - The extension check only needs the file *list*, which is available as
     early as the change-SUBMIT phase.
@@ -75,8 +81,15 @@ P4_EXE = os.environ.get("P4_EXE") or shutil.which("p4") or r"C:\Program Files\Pe
 # matched greedily up to the LAST "#<rev> <action>" so depot paths containing
 # spaces are captured whole (a literal '#' in a filename is stored as %23, so
 # the final '#' is always the revision). The old `//\S+` pattern did not match
-# such lines at all, and the file silently escaped the trigger.
-FILE_LINE_RE = re.compile(r"^\.\.\. (//.+)#\d+ \S+\s*$")
+# such lines at all, and the file silently escaped the trigger. The action is
+# captured too, so removals can be told apart (see REMOVAL_ACTIONS).
+FILE_LINE_RE = re.compile(r"^\.\.\. (//.+)#\d+ (\S+)\s*$")
+
+# Actions that take a file AWAY from a path. Neither hygiene rule applies to
+# them: without this, deleting a committed .obj was rejected as a
+# "build-artifact" submit, so junk that predates the trigger could never be
+# cleaned up (and obliterate is broker-blocked).
+REMOVAL_ACTIONS = frozenset({"delete", "move/delete"})
 
 
 def p4(*args: str) -> str:
@@ -89,8 +102,8 @@ def p4(*args: str) -> str:
     return result.stdout
 
 
-def fetch_change(change: str) -> tuple[str, list[str]]:
-    """Return (description, list of depot paths) for the pending change.
+def fetch_change(change: str) -> tuple[str, list[tuple[str, str]]]:
+    """Return (description, [(depot_path, action), ...]) for the pending change.
 
     Reuses the `p4 describe -s` parsing proven by require-engine-tag.py: a
     header line, a tab-indented description block, then 'Affected files ...'
@@ -98,7 +111,7 @@ def fetch_change(change: str) -> tuple[str, list[str]]:
     """
     out = p4("describe", "-s", change)
     desc_lines: list[str] = []
-    files: list[str] = []
+    files: list[tuple[str, str]] = []
     in_desc = False
     in_files = False
     for line in out.splitlines():
@@ -115,7 +128,7 @@ def fetch_change(change: str) -> tuple[str, list[str]]:
                 # otherwise silently skip -- i.e. a policy bypass.
                 sys.stderr.write(f"validate-submit: could not parse file line {line!r}\n")
                 sys.exit(1)
-            files.append(m.group(1))
+            files.append((m.group(1), m.group(2)))
             continue
         if line.startswith("\t"):
             in_desc = True
@@ -146,8 +159,11 @@ def main() -> int:
         return 1
 
     change = sys.argv[1]
-    description, files = fetch_change(change)
+    description, entries = fetch_change(change)
     desc_lower = description.lower()
+
+    # Only files the change puts content at are policed (see REMOVAL_ACTIONS).
+    files = [path for path, action in entries if action not in REMOVAL_ACTIONS]
 
     violations: list[str] = []
 

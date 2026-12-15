@@ -74,7 +74,8 @@ class FetchChangeParsing(unittest.TestCase):
             desc, files = vs.fetch_change("4242")
         self.assertEqual(desc, "Add renderer feature\n[engine] bump")
         self.assertEqual(
-            files, ["//game/main/Code/Foo.cpp", "//game/main/Bin/Foo.obj"]
+            files,
+            [("//game/main/Code/Foo.cpp", "add"), ("//game/main/Bin/Foo.obj", "add")],
         )
 
 
@@ -164,7 +165,10 @@ class PathsWithSpaces(unittest.TestCase):
         out = describe_output(["//game/main/Art/My Texture.psd", "//game/main/a b/c d.obj"])
         with mock.patch.object(vs, "p4", lambda *a: out):
             _, files = vs.fetch_change("4242")
-        self.assertEqual(files, ["//game/main/Art/My Texture.psd", "//game/main/a b/c d.obj"])
+        self.assertEqual(
+            [path for path, _ in files],
+            ["//game/main/Art/My Texture.psd", "//game/main/a b/c d.obj"],
+        )
 
     def test_build_artifact_with_space_is_rejected(self):
         rc, err = run_main(make_fake_p4(describe_output(["//game/main/Bin/My Game.obj"])))
@@ -177,11 +181,11 @@ class PathsWithSpaces(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("[oversized] " + path, err)
 
-    def test_move_action_and_revision_are_stripped(self):
+    def test_revision_is_stripped_and_action_kept(self):
         out = describe_output([]) + "... //game/main/Old Name.cpp#7 move/delete\n"
         with mock.patch.object(vs, "p4", lambda *a: out):
             _, files = vs.fetch_change("4242")
-        self.assertEqual(files, ["//game/main/Old Name.cpp"])
+        self.assertEqual(files, [("//game/main/Old Name.cpp", "move/delete")])
 
     def test_unparseable_file_line_fails_closed(self):
         out = describe_output([]) + "... //game/main/Bin/Foo.obj (no revision)\n"
@@ -192,6 +196,58 @@ class PathsWithSpaces(unittest.TestCase):
                 vs.fetch_change("4242")
         self.assertEqual(cm.exception.code, 1)
         self.assertIn("could not parse file line", err.getvalue())
+
+
+class RemovalsAreExempt(unittest.TestCase):
+    """Regression: the action column was discarded, so a `delete` was policed
+    like an `add`. Deleting an already-versioned .obj was rejected as a
+    build-artifact submit, and junk that predates the trigger could never be
+    removed (obliterate is broker-blocked)."""
+
+    def test_deleting_a_versioned_build_artifact_is_allowed(self):
+        out = describe_output([], desc="Remove stray build output") + \
+            "... //game/main/Bin/Foo.obj#3 delete\n"
+        rc, err = run_main(make_fake_p4(out))
+        self.assertEqual(rc, 0, err)
+
+    def test_cleanup_alongside_a_clean_add_is_allowed(self):
+        out = describe_output(["//game/main/Code/Foo.cpp"]) + \
+            "... //game/main/Bin/My Game.pdb#2 delete\n"
+        rc, err = run_main(make_fake_p4(out))
+        self.assertEqual(rc, 0, err)
+
+    def test_rename_checks_only_the_destination(self):
+        # A rename is a move/delete (source) + move/add (destination). Moving
+        # a build artifact somewhere else still versions it, so it is rejected,
+        # but only the path the content lands at is reported.
+        out = describe_output([]) + \
+            "... //game/main/Bin/Foo.obj#3 move/delete\n" + \
+            "... //game/main/Archive/Foo.obj#1 move/add\n"
+        rc, err = run_main(make_fake_p4(out))
+        self.assertEqual(rc, 1)
+        self.assertIn("[build-artifact] //game/main/Archive/Foo.obj", err)
+        self.assertNotIn("//game/main/Bin/Foo.obj", err)
+
+    def test_editing_a_versioned_build_artifact_is_still_rejected(self):
+        out = describe_output([]) + "... //game/main/Bin/Foo.obj#3 edit\n"
+        rc, err = run_main(make_fake_p4(out))
+        self.assertEqual(rc, 1)
+        self.assertIn("[build-artifact] //game/main/Bin/Foo.obj", err)
+
+    def test_size_rule_never_looks_up_a_removed_file(self):
+        path = "//game/main/Movies/Old Cinematic.bik"
+        base = make_fake_p4(
+            describe_output([]) + f"... {path}#4 delete\n", {path: 200 * MB}
+        )
+        calls = []
+
+        def recording(*args):
+            calls.append(args)
+            return base(*args)
+
+        rc, err = run_main(recording)
+        self.assertEqual(rc, 0, err)
+        self.assertFalse([c for c in calls if "fstat" in c])
 
 
 if __name__ == "__main__":
