@@ -75,7 +75,8 @@ python pipeline/tests/test_pipeline.py                       # the end-to-end pr
 
 The cooker runs in CI as the TeamCity **Cook Assets** stage (`AAASandbox_CookAssets`,
 see `ci/`). It is also gated on every push by GitHub Actions
-(`.github/workflows/tests.yml` → `pipeline-cooker`) and by `run-tests.sh`.
+(`.github/workflows/tests.yml` → `pipeline-cooker`) and by `run-tests.sh`. Actions installs the
+Pillow pinned in `pipeline/requirements.txt`, and Dependabot bumps that pin by PR.
 
 Reproduce the CI cook locally:
 

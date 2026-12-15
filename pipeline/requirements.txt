@@ -1,0 +1,5 @@
+# The cooker's only third-party dependency, pinned so CI cooks with a known
+# Pillow. Dependabot bumps it by PR; the texture cook key includes the Pillow
+# version, so a bump re-cooks textures once. The TeamCity agent image
+# (ci/agent/Dockerfile) installs its own Pillow and is not covered by this pin.
+pillow==13.0.0

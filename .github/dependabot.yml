@@ -1,8 +1,13 @@
-# Keep the GitHub Actions pins current. No pip entry: python deps are
-# installed ad hoc in ci/agent/Dockerfile with no tracked manifest.
+# Keep the GitHub Actions pins and the cooker's Pillow pin
+# (pipeline/requirements.txt) current. The TeamCity agent image
+# (ci/agent/Dockerfile) still installs Pillow ad hoc, with no tracked manifest.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
+    schedule:
+      interval: "monthly"
+  - package-ecosystem: "pip"
+    directory: "/pipeline"
     schedule:
       interval: "monthly"
