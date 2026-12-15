@@ -4,6 +4,7 @@ import os
 import struct
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cooker import textures  # noqa: E402
@@ -52,6 +53,22 @@ class TestCookTexture(unittest.TestCase):
     def test_deterministic(self):
         src = _png(40, 40)
         self.assertEqual(textures.cook_texture(src), textures.cook_texture(src))
+
+
+class TestCookParams(unittest.TestCase):
+    """Regression: the texture cook key ignored the Pillow version, so a cache restored
+    from a build with another Pillow served that Pillow's resampled bytes as hits."""
+
+    def test_params_name_the_pillow_version(self):
+        self.assertIn(f"pillow={textures.PILLOW_VERSION}".encode(), textures.params_bytes())
+
+    def test_a_pillow_upgrade_changes_the_params(self):
+        current = textures.params_bytes()
+        with mock.patch.object(textures, "PILLOW_VERSION", "0.0.0"):
+            self.assertNotEqual(textures.params_bytes(), current)
+
+    def test_max_dim_still_changes_the_params(self):
+        self.assertNotEqual(textures.params_bytes(128), textures.params_bytes(256))
 
 
 if __name__ == "__main__":

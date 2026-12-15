@@ -132,7 +132,7 @@ after a restart is slower — bump these), plus `-BaseUrl`, `-Stream`, etc.
   Seed it once: detach that dependency, run one build (a cold cook that publishes the CAS), then
   re-attach it ([`ci/lessons-learned.md` #15](../ci/lessons-learned.md)). Runs are warm from then on.
   A cook can still be green-but-cold when the restored cache doesn't match (for example after a
-  `COOKER_VERSION` bump); the script then prints a cold-cache WARN and qualifies the summary.
+  `COOKER_VERSION` bump or a Pillow upgrade); the script then prints a cold-cache WARN and qualifies the summary.
 - **Cook → dashboard wiring.** `collect-metrics.ps1` pulls the **CI feed live from TeamCity** but reads
   the **cook feed from local `pipeline/.metrics/`**. `demo-capstone.ps1` bridges that itself — it
   downloads the latest `Cook Assets` `cook-stats` artifact into `pipeline/.metrics/` before

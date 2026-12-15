@@ -12,12 +12,16 @@ requires the blob's on-disk size to match the index; on a miss the existing blob
 re-hashed before the CAS dedupe skips the write, and blobs are written temp-then-rename so
 an interrupted cook cannot leave a truncated file under a valid hash name. (A same-size
 bit-flip is only caught on the miss path, i.e. by --force -- hits stay stat-only, cheap.)
+The index itself is also saved temp-then-rename, and an index that can't be read (truncated,
+not JSON, not an object) is treated as empty: the run cooks cold and rewrites it, instead
+of crashing every cook until someone deletes the file by hand.
 
 Orphaned blobs/keys (left when an input changes) are not garbage-collected in this slice --
 they are harmless (the .toc only references current assets). GC is a future add.
 """
 import json
 import os
+import sys
 from dataclasses import dataclass
 
 from . import hashing
@@ -41,8 +45,21 @@ class Cache:
         self._index = {}
         # load_index=False => every lookup misses (a forced/clean re-cook)
         if load_index and os.path.exists(self.index_path):
-            with open(self.index_path, "r", encoding="utf-8") as f:
-                self._index = json.load(f)
+            self._index = self._load_index(self.index_path)
+
+    @staticmethod
+    def _load_index(path):
+        """The persisted index, or {} (a cold cook) if it can't be trusted."""
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                index = json.load(f)
+        except (OSError, ValueError) as e:  # JSONDecodeError/UnicodeDecodeError are ValueErrors
+            sys.stderr.write(f"cooker: unreadable cook index {path} ({e}); cooking cold\n")
+            return {}
+        if not isinstance(index, dict):
+            sys.stderr.write(f"cooker: cook index {path} is not a JSON object; cooking cold\n")
+            return {}
+        return index
 
     def blob_path(self, output_hash, ext):
         return os.path.join(self.dir, f"{output_hash}.{ext}")
@@ -76,9 +93,9 @@ class Cache:
             return None
         try:
             size = os.path.getsize(self.blob_path(entry["outputHash"], entry["ext"]))
-        except OSError:
+            return entry if size == entry["size"] else None
+        except (OSError, KeyError, TypeError):  # missing blob, or a malformed entry
             return None
-        return entry if size == entry["size"] else None
 
     @staticmethod
     def _blob_intact(blob, output_hash):
@@ -103,6 +120,7 @@ class Cache:
             raise
 
     def save(self):
-        # sorted keys -> deterministic index file
-        with open(self.index_path, "w", encoding="utf-8") as f:
-            json.dump(self._index, f, indent=2, sort_keys=True)
+        # sorted keys -> deterministic index file; temp-then-rename so a crash mid-save
+        # leaves the previous index in place, never a truncated one.
+        data = json.dumps(self._index, indent=2, sort_keys=True).encode("utf-8")
+        self._write_atomic(self.index_path, data)

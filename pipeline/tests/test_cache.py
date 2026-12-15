@@ -1,8 +1,10 @@
 """cooker.cache: content-addressable store + cook-key index (the incremental skip)."""
+import io
 import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cooker import cache  # noqa: E402
@@ -156,6 +158,66 @@ class TestCacheIntegrity(unittest.TestCase):
             finally:
                 os.replace = real_replace
             self.assertEqual(os.listdir(d), [])  # no blob, no temp litter
+
+
+class TestIndexIntegrity(unittest.TestCase):
+    """Regression: save() wrote .cookindex.json in place, and the loader called json.load
+    unguarded. A cook killed mid-save left a truncated index, and every later cook crashed
+    with a JSONDecodeError until someone deleted the file by hand."""
+
+    def _index(self, d):
+        return os.path.join(d, cache.INDEX_NAME)
+
+    def _write_index(self, d, text):
+        with open(self._index(d), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def _quiet_cache(self, d):
+        with mock.patch.object(cache.sys, "stderr", io.StringIO()) as err:
+            return cache.Cache(d), err.getvalue()
+
+    def test_truncated_index_cooks_cold_and_is_rewritten(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._write_index(d, '{"key1": {"outputHash": "ab')
+            c, warning = self._quiet_cache(d)
+            self.assertIn("cooking cold", warning)
+            fn = Counter(b"data")
+            self.assertFalse(c.cook_or_reuse("key1", "tex", fn).hit)
+            self.assertEqual(fn.calls, 1)
+            c.save()
+            self.assertTrue(cache.Cache(d).cook_or_reuse("key1", "tex", fn).hit)
+
+    def test_non_object_index_is_ignored(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._write_index(d, "[]")
+            c, warning = self._quiet_cache(d)
+            self.assertIn("not a JSON object", warning)
+            self.assertIsNone(c.would_hit("key1"))
+
+    def test_malformed_entry_is_a_miss(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._write_index(d, '{"key1": {"outputHash": "ab"}, "key2": "junk"}')
+            c = cache.Cache(d)
+            self.assertIsNone(c.would_hit("key1"))
+            self.assertIsNone(c.would_hit("key2"))
+            fn = Counter(b"data")
+            self.assertFalse(c.cook_or_reuse("key1", "tex", fn).hit)
+            self.assertEqual(fn.calls, 1)
+
+    def test_failed_save_keeps_the_previous_index(self):
+        with tempfile.TemporaryDirectory() as d:
+            c = cache.Cache(d)
+            c.cook_or_reuse("key1", "tex", Counter(b"one"))
+            c.save()
+            with open(self._index(d), "rb") as f:
+                before = f.read()
+            c.cook_or_reuse("key2", "tex", Counter(b"two"))
+            with mock.patch.object(cache.os, "replace", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    c.save()
+            with open(self._index(d), "rb") as f:
+                self.assertEqual(f.read(), before)
+            self.assertFalse([n for n in os.listdir(d) if n.endswith(".tmp")])
 
 
 if __name__ == "__main__":

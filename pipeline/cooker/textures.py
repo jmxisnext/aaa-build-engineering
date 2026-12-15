@@ -9,12 +9,15 @@ Binary layout (little-endian):
     down to 1x1.
 
 Deterministic: a fixed resample filter (LANCZOS) + raw byte output, so the same source
-always yields the same blob (the .toc stability + CAS dedupe depend on this).
+always yields the same blob (the .toc stability + CAS dedupe depend on this) -- for a given
+Pillow. The resampler is Pillow's code, so its version is part of the cook params: an
+upgrade re-cooks textures instead of mixing blobs from two Pillows in one build.
 """
 import io
 import struct
 
 from PIL import Image
+from PIL import __version__ as PILLOW_VERSION
 
 MAGIC = b"TEX1"
 _RESAMPLE = Image.Resampling.LANCZOS
@@ -22,7 +25,7 @@ _RESAMPLE = Image.Resampling.LANCZOS
 
 def params_bytes(max_dim=256):
     """Cook params for the cache key -- changing them must force a re-cook."""
-    return f"tex:max={max_dim}".encode("utf-8")
+    return f"tex:max={max_dim};pillow={PILLOW_VERSION}".encode("utf-8")
 
 
 def cook_texture(png_bytes, max_dim=256):

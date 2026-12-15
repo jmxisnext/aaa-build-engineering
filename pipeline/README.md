@@ -34,11 +34,11 @@ The cook prints a `cooked N / cached M` line per asset type — **that's the int
 |---|---|
 | `cook.py` | CLI: `--src` / `--out` / `--force` / `--stats-json`. Thin glue over `cooker.pipeline.run`. |
 | `cooker/hashing.py` | `cook_key` (input identity → cache) + `output_hash` (CAS key). A `COOKER_VERSION` bump invalidates every key. |
-| `cooker/textures.py` | PNG → capped RGBA8 **mip-chain** `.tex` binary (Pillow, fixed resample → deterministic). |
+| `cooker/textures.py` | PNG → capped RGBA8 **mip-chain** `.tex` binary (Pillow, fixed resample → deterministic). The Pillow version is a cook param, so an upgrade re-cooks textures. |
 | `cooker/audio.py` | 16-bit WAV → **mono** 16-bit PCM `.aud` (stdlib `wave`; manual downmix — Py 3.13 removed `audioop`). |
 | `cooker/characters.py` | character → binary `.chr` record referencing its assets **by cooked output hash** (so a changed asset propagates). |
 | `cooker/assets.py` | parse character JSON + build the **dependency graph** (`dependents(asset) → characters`). |
-| `cooker/cache.py` | the **CAS store** (`<hash>.<ext>`) + persisted **cook-key index** → the incremental skip. |
+| `cooker/cache.py` | the **CAS store** (`<hash>.<ext>`) + persisted **cook-key index** → the incremental skip. Blobs and the index are written temp-then-rename; an unreadable index means a cold cook, not a crash. |
 | `cooker/pipeline.py` | orchestration: scan → graph → cook-with-cache → deterministic `.toc` → stats. |
 | `scripts/make-samples.py` | deterministic synthetic asset generator (gradient PNGs + sine WAVs + character JSON). |
 | `tests/test_*.py` | stdlib `unittest`; per-module + an end-to-end determinism / incremental / dependency-propagation test. |
@@ -56,6 +56,10 @@ The cook prints a `cooked N / cached M` line per asset type — **that's the int
   outputs dedupe and the `.toc` is a stable content map (Zen Server / UE DDC do exactly this).
 - **Cook key vs output hash** — the cook key is the *input* identity (source + params + cooker
   version); an unchanged key short-circuits to the known output without doing the work.
+- **Toolchain in the key** — the key must cover everything that changes the output bytes. The
+  texture resampler is Pillow's code, so texture params include the Pillow version; without it, a
+  cache restored from a build on another Pillow serves that Pillow's bytes as hits, and the output
+  depends on cache history. (UE's DDC keys carry format version GUIDs for the same reason.)
 - **Dependency propagation** — characters reference assets by *cooked output hash*, so editing a
   texture invalidates only that texture and the characters that use it — not the whole set.
 - **Deterministic** — fixed resample filter, sorted manifest, no timestamps → reproducible builds.
